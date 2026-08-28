@@ -64,9 +64,26 @@ curl -s -X POST \
 
 ## One-time setup
 
-1. **Enable Pages via Actions.** Settings → Pages → Build and deployment →
-   Source: **GitHub Actions**. (The workflow's `actions/deploy-pages` step
-   needs this set once; it does not set itself.)
+0. **Add the workflow file — blocked on token scope, needs one command.**
+   Everything in this repo is pushed *except* `.github/workflows/deploy.yml`:
+   the `gh` CLI's OAuth App token has `repo` but not `workflow` scope, and
+   GitHub refuses any write (git push *or* Contents API) to `.github/workflows/`
+   without it — confirmed both ways while building this. The file is already
+   sitting on disk wherever this repo was built, untracked. To finish:
+   ```bash
+   gh auth refresh -h github.com -s workflow   # opens a device-code URL, ~30s
+   cd businessdet-content-gen-automation.github.io
+   git add .github/workflows/deploy.yml
+   git commit -m "ci: add deploy workflow"
+   git push
+   ```
+   If that working copy is gone, the exact file content is reproduced in full
+   in this repo's initial history — `git show 9a6faaf:.github/workflows/deploy.yml`
+   — or just paste it in via the GitHub web UI's "Add file" on `.github/workflows/`.
+
+1. **Pages is already set to deploy via Actions** (`build_type: workflow`,
+   confirmed via `GET /repos/.../pages`) — nothing to do here once step 0 lands
+   and the workflow runs once.
 
 2. **QStash** — real integration, needs one secret:
    - Settings → Secrets and variables → Actions → **New repository secret**
