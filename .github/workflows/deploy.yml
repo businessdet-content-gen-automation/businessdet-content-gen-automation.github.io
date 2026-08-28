@@ -1,0 +1,106 @@
+name: Deploy status dashboard
+
+# Triggers, per the brief:
+#   - push to main               -> auto-deploy on repo pushes
+#   - repository_dispatch        -> "new backup" or "failed health check" from
+#                                    an external system (curl example in README)
+#   - schedule (every 15 min)    -> periodic health check + redeploy
+#   - workflow_dispatch          -> manual trigger
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "*/15 * * * *"
+  repository_dispatch:
+    types: [backup-completed, health-check-failed]
+  workflow_dispatch: {}
+
+# Only one deploy in flight at a time; never cancel one mid-push so a
+# scheduled run can't clobber a manual one's in-progress commit.
+concurrency:
+  group: pages-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+jobs:
+  health-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Run health checks
+        env:
+          QSTASH_TOKEN: ${{ secrets.QSTASH_TOKEN }}
+          QSTASH_URL: ${{ vars.QSTASH_URL }}
+          BACKUP_STATUS_URL: ${{ vars.BACKUP_STATUS_URL }}
+          IMAGE_STATUS_URL: ${{ vars.IMAGE_STATUS_URL }}
+        run: node scripts/health-check.mjs
+
+      # Runs even when the check above exits non-zero (critical status) —
+      # the whole point is that a bad result still gets recorded and shipped.
+      - name: Commit status data
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/status.json data/history.jsonl data/errors.log
+          if git diff --cached --quiet; then
+            echo "no data changes"
+          else
+            git commit -m "chore: health check $(date -u +%Y-%m-%dT%H:%M:%SZ) [skip ci]"
+            git push
+          fi
+
+  deploy:
+    needs: health-check
+    if: always() && needs.health-check.result != 'cancelled'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Pull latest (picks up the health-check commit above)
+        run: git pull --ff-only origin main
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Assemble site
+        run: |
+          mkdir -p _site/data
+          cp -r site/. _site/
+          cp data/status.json data/history.jsonl data/errors.log _site/data/ 2>/dev/null || true
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+  notify-on-critical:
+    needs: health-check
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Flag critical status
+        run: |
+          echo "::error::Health check reported a CRITICAL status. See data/errors.log and the dashboard's Error Log panel."
+          # Hook a real notification here (ntfy/Slack/webhook) when one is wired up.
+          # Do not fabricate a "resolved" state — this job only ever runs on failure.

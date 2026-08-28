@@ -1,0 +1,12 @@
+{
+  "checkedAt": null,
+  "runId": "local",
+  "runNumber": null,
+  "trigger": "seed",
+  "overall": "not_configured",
+  "checks": [
+    { "name": "backup", "label": "Backup status", "state": "not_configured", "detail": "No health-check run yet — this is the seed file committed at repo creation." },
+    { "name": "images", "label": "Image system", "state": "not_configured", "detail": "No health-check run yet — this is the seed file committed at repo creation." },
+    { "name": "qstash", "label": "QStash queue depth", "state": "not_configured", "detail": "No health-check run yet — this is the seed file committed at repo creation.", "queues": [] }
+  ]
+}

@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Content-Gen Automation — Status</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f7f7f8;
+    --panel: #ffffff;
+    --border: #e3e3e6;
+    --text: #1a1a1e;
+    --text-dim: #63636c;
+    --ok: #1a7f37;
+    --ok-bg: #eafbf0;
+    --warn: #9a6700;
+    --warn-bg: #fff8e6;
+    --bad: #c22b2b;
+    --bad-bg: #fdeded;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e0e10;
+      --panel: #17171a;
+      --border: #2a2a2e;
+      --text: #ededf0;
+      --text-dim: #9a9aa2;
+      --ok: #3fb950;
+      --ok-bg: #0d2818;
+      --warn: #e3b341;
+      --warn-bg: #2b2210;
+      --bad: #f85149;
+      --bad-bg: #2d1214;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    line-height: 1.45;
+  }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 32px 20px 80px; }
+  header { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 24px; }
+  h1 { font-size: 20px; margin: 0; }
+  .sub { color: var(--text-dim); font-size: 13px; }
+  .updated { font-size: 13px; color: var(--text-dim); }
+  .badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px;
+    text-transform: uppercase; letter-spacing: .03em;
+  }
+  .badge.ok { color: var(--ok); background: var(--ok-bg); }
+  .badge.degraded, .badge.backlog, .badge.not_configured { color: var(--warn); background: var(--warn-bg); }
+  .badge.critical, .badge.down, .badge.error { color: var(--bad); background: var(--bad-bg); }
+  .badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin-bottom: 28px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; }
+  .card h2 { font-size: 13px; margin: 0 0 10px; color: var(--text-dim); font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
+  .card .metric { font-size: 15px; font-weight: 600; margin-bottom: 4px; }
+  .card .detail { font-size: 13px; color: var(--text-dim); }
+  .queues { margin-top: 10px; font-size: 12px; color: var(--text-dim); font-family: var(--mono); }
+  .queues div { display: flex; justify-content: space-between; padding: 2px 0; }
+
+  section { margin-bottom: 28px; }
+  section > h2 { font-size: 14px; margin: 0 0 10px; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+  th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+  th { color: var(--text-dim); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .02em; }
+  tr:last-child td { border-bottom: none; }
+  td.mono, .mono { font-family: var(--mono); }
+  a { color: inherit; }
+
+  .log {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    padding: 12px 14px; font-family: var(--mono); font-size: 12.5px; white-space: pre-wrap;
+    max-height: 260px; overflow-y: auto; color: var(--text-dim);
+  }
+  .log .critical-line { color: var(--bad); }
+  .empty { color: var(--text-dim); font-size: 13px; padding: 14px; }
+  footer { color: var(--text-dim); font-size: 12px; margin-top: 40px; }
+  footer a { color: var(--text-dim); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>businessdet-content-gen-automation — status</h1>
+      <div class="sub">Backups · image system · QStash queue depth</div>
+    </div>
+    <div style="text-align:right">
+      <div id="overall-badge"></div>
+      <div class="updated" id="updated">loading…</div>
+    </div>
+  </header>
+
+  <div class="grid" id="cards">
+    <div class="card"><h2>Backup status</h2><div class="empty">loading…</div></div>
+    <div class="card"><h2>Image system</h2><div class="empty">loading…</div></div>
+    <div class="card"><h2>QStash queue depth</h2><div class="empty">loading…</div></div>
+  </div>
+
+  <section>
+    <h2>Action history</h2>
+    <table id="history-table">
+      <thead><tr><th>Checked at (UTC)</th><th>Trigger</th><th>Status</th><th>Run</th></tr></thead>
+      <tbody><tr><td colspan="4" class="empty">loading…</td></tr></tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>Error log</h2>
+    <div class="log" id="error-log">loading…</div>
+  </section>
+
+  <footer>
+    Rebuilds on push to <span class="mono">main</span>, every 15 minutes, on a
+    <span class="mono">backup-completed</span> / <span class="mono">health-check-failed</span>
+    dispatch, or manually via <span class="mono">workflow_dispatch</span>. Source:
+    <a href="https://github.com/businessdet-content-gen-automation/businessdet-content-gen-automation.github.io">this repo</a>.
+  </footer>
+</div>
+
+<script>
+(function () {
+  const REPO = "businessdet-content-gen-automation/businessdet-content-gen-automation.github.io";
+  const bust = "?t=" + Date.now();
+
+  const stateLabel = {
+    ok: "OK", backlog: "Backlog", not_configured: "Not configured",
+    down: "Down", error: "Error", degraded: "Degraded", critical: "Critical",
+  };
+
+  function badge(state) {
+    const span = document.createElement("span");
+    span.className = "badge " + state;
+    span.textContent = stateLabel[state] || state;
+    return span;
+  }
+
+  function fmtTime(iso) {
+    if (!iso) return "—";
+    return iso.replace("T", " ").replace(/\.\d+Z$/, "Z").replace("Z", " UTC");
+  }
+
+  function renderOverall(run) {
+    const b = document.getElementById("overall-badge");
+    b.innerHTML = "";
+    b.appendChild(badge(run.overall));
+    document.getElementById("updated").textContent =
+      "last check " + fmtTime(run.checkedAt) + " · trigger: " + run.trigger;
+  }
+
+  function renderCards(run) {
+    const cardsEl = document.getElementById("cards");
+    cardsEl.innerHTML = "";
+    const order = ["backup", "images", "qstash"];
+    const byName = Object.fromEntries(run.checks.map((c) => [c.name, c]));
+
+    order.forEach((name) => {
+      const c = byName[name];
+      const card = document.createElement("div");
+      card.className = "card";
+      if (!c) { card.innerHTML = "<h2>" + name + "</h2><div class='empty'>no data</div>"; cardsEl.appendChild(card); return; }
+
+      const h2 = document.createElement("h2");
+      h2.textContent = c.label || c.name;
+      card.appendChild(h2);
+
+      const metric = document.createElement("div");
+      metric.className = "metric";
+      metric.appendChild(badge(c.state));
+      card.appendChild(metric);
+
+      const detail = document.createElement("div");
+      detail.className = "detail";
+      detail.textContent = c.detail || "";
+      card.appendChild(detail);
+
+      if (c.name === "qstash" && Array.isArray(c.queues) && c.queues.length) {
+        const q = document.createElement("div");
+        q.className = "queues";
+        c.queues.forEach((queue) => {
+          const row = document.createElement("div");
+          row.innerHTML = "<span>" + queue.name + "</span><span>" + queue.lag + " pending</span>";
+          q.appendChild(row);
+        });
+        card.appendChild(q);
+      }
+
+      cardsEl.appendChild(card);
+    });
+  }
+
+  function renderHistory(lines) {
+    const tbody = document.querySelector("#history-table tbody");
+    tbody.innerHTML = "";
+    if (!lines.length) {
+      tbody.innerHTML = "<tr><td colspan='4' class='empty'>no runs recorded yet</td></tr>";
+      return;
+    }
+    lines.slice().reverse().slice(0, 50).forEach((run) => {
+      const tr = document.createElement("tr");
+
+      const tdTime = document.createElement("td");
+      tdTime.className = "mono";
+      tdTime.textContent = fmtTime(run.checkedAt);
+      tr.appendChild(tdTime);
+
+      const tdTrigger = document.createElement("td");
+      tdTrigger.textContent = run.trigger;
+      tr.appendChild(tdTrigger);
+
+      const tdStatus = document.createElement("td");
+      tdStatus.appendChild(badge(run.overall));
+      tr.appendChild(tdStatus);
+
+      const tdRun = document.createElement("td");
+      if (run.runId && run.runId !== "local") {
+        const a = document.createElement("a");
+        a.href = "https://github.com/" + REPO + "/actions/runs/" + run.runId;
+        a.textContent = "#" + (run.runNumber || run.runId);
+        tdRun.appendChild(a);
+      } else {
+        tdRun.textContent = "local";
+      }
+      tr.appendChild(tdRun);
+
+      tbody.appendChild(tr);
+    });
+  }
+
+  function renderErrors(text) {
+    const el = document.getElementById("error-log");
+    const lines = text.split("\n").filter(Boolean);
+    if (!lines.length) {
+      el.textContent = "No errors recorded.";
+      return;
+    }
+    el.innerHTML = "";
+    lines.slice(-100).reverse().forEach((line) => {
+      const div = document.createElement("div");
+      if (line.includes("[critical]")) div.className = "critical-line";
+      div.textContent = line;
+      el.appendChild(div);
+    });
+  }
+
+  Promise.all([
+    fetch("data/status.json" + bust).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    fetch("data/history.jsonl" + bust).then((r) => (r.ok ? r.text() : "")).catch(() => ""),
+    fetch("data/errors.log" + bust).then((r) => (r.ok ? r.text() : "")).catch(() => ""),
+  ]).then(([status, historyText, errorsText]) => {
+    if (status) {
+      renderOverall(status);
+      renderCards(status);
+    } else {
+      document.getElementById("updated").textContent = "no status data yet — waiting for the first Action run";
+    }
+
+    const history = historyText
+      .split("\n")
+      .filter(Boolean)
+      .map((l) => { try { return JSON.parse(l); } catch { return null; } })
+      .filter(Boolean);
+    renderHistory(history);
+    renderErrors(errorsText);
+  });
+})();
+</script>
+</body>
+</html>
